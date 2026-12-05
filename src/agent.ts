@@ -44,6 +44,7 @@ import {
 // config file or the environment only; the three that accepted an
 // `ExtensionContext` are called without one, exactly like upstream's MCP host.
 import { isAnySearchAvailable } from "../upstream/anysearch.ts";
+import { isAutomAvailable } from "../upstream/autom.ts";
 import { isBochaAvailable } from "../upstream/bocha.ts";
 import { isBraveAvailable } from "../upstream/brave.ts";
 import { isBrightDataAvailable } from "../upstream/brightdata.ts";
@@ -81,6 +82,7 @@ import { isSerpdiveAvailable } from "../upstream/serpdive.ts";
 import { isSerperAvailable } from "../upstream/serper.ts";
 import { isSerplyAvailable } from "../upstream/serply.ts";
 import { isSofyaAvailable } from "../upstream/sofya.ts";
+import { isSpecStreamAvailable } from "../upstream/specstream.ts";
 import { isTabstackAvailable } from "../upstream/tabstack.ts";
 import { isTavilyAvailable } from "../upstream/tavily.ts";
 import { isTinyFishAvailable } from "../upstream/tinyfish.ts";
@@ -318,6 +320,10 @@ async function getProviderAvailability(): Promise<ProviderAvailability> {
     outcrawl: has("outcrawl") && await probe(() => isOutcrawlAvailable(), false),
     sofya: has("sofya") && await probe(() => isSofyaAvailable(), false),
     cloro: has("cloro") && await probe(() => isCloroAvailable(), false),
+    // Autom and SpecStream are explicit-only upstream: they never join the `all`
+    // aggregate, so they only show up when a call names them in `provider`.
+    autom: has("autom") && await probe(() => isAutomAvailable(), false),
+    specstream: has("specstream") && await probe(() => isSpecStreamAvailable(), false),
     tabstack: has("tabstack") && await probe(() => isTabstackAvailable(), false),
   };
 

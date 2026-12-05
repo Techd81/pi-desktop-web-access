@@ -61,6 +61,8 @@ export const PROVIDER_CREDENTIALS: Readonly<Record<string, string>> = {
   serpbase: "serpbaseApiKey",
   ceramic: "ceramicApiKey",
   cloro: "cloroApiKey",
+  autom: "automApiKey",
+  specstream: "specstreamApiKey",
   outcrawl: "outcrawlApiKey",
   sofya: "sofyaApiKey",
   anysearch: "anysearchApiKey",

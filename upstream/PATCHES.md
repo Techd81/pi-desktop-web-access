@@ -2,7 +2,7 @@
 
 Every file under `upstream/` is vendored byte-for-byte from
 [`nicobailon/pi-web-access`](https://github.com/nicobailon/pi-web-access) at commit
-`6dd57b7f5a0c3041053e65a28f5f425323ec95f9` (v0.47.0) and checked by
+`896d75bec55e316726db287a870eb166c4e3f40c` (v0.48.0) and checked by
 `npm run verify:upstream`.
 
 **No file is patched.** The port reuses upstream through its own host-neutral

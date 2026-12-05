@@ -59,9 +59,9 @@ if (process.argv.includes("--update")) {
   const lock = {
     upstream: {
       repository: "https://github.com/nicobailon/pi-web-access",
-      commit: "6dd57b7f5a0c3041053e65a28f5f425323ec95f9",
-      version: "0.47.0",
-      pinnedAt: "2026-11-06",
+      commit: "896d75bec55e316726db287a870eb166c4e3f40c",
+      version: "0.48.0",
+      pinnedAt: "2026-12-05",
       notes:
         "Root *.ts modules, test/**, package.json, tsconfig.json and LICENSE are vendored verbatim. Binary assets (banner.png, pi-web-fetch-demo.mp4) are not source and are not vendored; upstream/PATCHES.md is port metadata and is excluded.",
     },

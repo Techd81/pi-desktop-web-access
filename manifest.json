@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "pi.web-access",
   "name": "Web Access",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Web search, page and image fetching, stored-content retrieval, source checks, page answers, field extraction, and authenticated fetches for the agent, ported from the pi-web-access extension.",
   "author": "PI-Desktop port of nicobailon/pi-web-access",
   "license": "MIT",

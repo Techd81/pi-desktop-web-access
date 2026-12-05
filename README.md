@@ -4,7 +4,7 @@
 
 <p align="left">
   <img alt="PI-Desktop" src="https://img.shields.io/badge/PI--Desktop-%E2%89%A50.20.1-0485f7" />
-  <img alt="upstream" src="https://img.shields.io/badge/upstream-v0.47.0-6f42c1" />
+  <img alt="upstream" src="https://img.shields.io/badge/upstream-v0.48.0-6f42c1" />
   <img alt="patched files" src="https://img.shields.io/badge/upstream%20patches-0-4fbd91" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-4fbd91" />
 </p>
@@ -58,7 +58,7 @@ npm run install:local
 
 ```bash
 npm install
-npm run pack      # dist/pi.web-access-0.2.1.piplug
+npm run pack      # dist/pi.web-access-0.3.0.piplug
 npm run verify:pack
 ```
 
@@ -113,15 +113,15 @@ npm run verify:pack
 
 ## 供应商支持面
 
-上游的 46 个供应商名字都保留在配置与选择列表里，其中 44 个在本构建中可直接使用：
+上游的 48 个供应商名字都保留在配置与选择列表里，其中 46 个在本构建中可直接使用：
 
-`openai` · `brave` · `parallel` · `parallel-mcp` · `tinyfish` · `search1api` · `searchinfinity` · `querit` · `tavily` · `you` · `firecrawl` · `jina` · `searxng` · `degoog` · `duckduckgo` · `perplexity` · `gemini` · `kimi` · `exa` · `serpdive` · `kagi` · `ollama` · `anysearch` · `xai` · `mistral` · `brightdata` · `serpbase` · `serpapi` · `serper` · `serply` · `valyu` · `bocha` · `xcrawl` · `keenable` · `ceramic` · `deepseek` · `linkup` · `ninerouter` · `cloudflare` · `searchapi` · `outcrawl` · `sofya` · `cloro` · `tabstack`
+`openai` · `brave` · `parallel` · `parallel-mcp` · `tinyfish` · `search1api` · `searchinfinity` · `querit` · `tavily` · `you` · `firecrawl` · `jina` · `searxng` · `degoog` · `duckduckgo` · `perplexity` · `gemini` · `kimi` · `exa` · `serpdive` · `kagi` · `ollama` · `anysearch` · `autom` · `xai` · `mistral` · `brightdata` · `serpbase` · `serpapi` · `serper` · `serply` · `valyu` · `bocha` · `xcrawl` · `keenable` · `ceramic` · `deepseek` · `linkup` · `ninerouter` · `cloudflare` · `searchapi` · `outcrawl` · `sofya` · `cloro` · `specstream` · `tabstack`
 
 免密钥即可用的是 `degoog`、`duckduckgo`、`exa`、`anysearch`、`keenable`、`parallel-mcp`（以本机实测为准，面板会逐个标出可用性）。其余需要在面板里填对应凭据。
 
 两个例外：`kimi` 只走 Pi 的登录态（上游 MCP 宿主也把它剔除了，桌面端选它会得到 "unknown provider"）；`gemini` 可用 API key，或在本机 Chrome/Edge 登录后开启 `allowBrowserCookies`。
 
-`baizhi` 与 `zai` 走 MCP 客户端传输。插件中心的打包审计拒绝任何携带 `new Function` 的包，而那条客户端会带进 `ajv`、`function-bind`、`get-intrinsic`，所以本构建把该传输指向本地占位实现：选这两个供应商会立刻拿到明确的「不可用」提示，不会静默返回空结果。其余 44 个供应商不受影响。
+`baizhi` 与 `zai` 走 MCP 客户端传输。插件中心的打包审计拒绝任何携带 `new Function` 的包，而那条客户端会带进 `ajv`、`function-bind`、`get-intrinsic`，所以本构建把该传输指向本地占位实现：选这两个供应商会立刻拿到明确的「不可用」提示，不会静默返回空结果。其余 46 个供应商不受影响。
 
 ## 安全边界
 

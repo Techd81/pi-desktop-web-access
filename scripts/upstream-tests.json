@@ -3,6 +3,7 @@
   "include": [
     "all-provider.test.mjs",
     "auto-empty-fallthrough.test.mjs",
+    "autom-provider.test.mjs",
     "brave-rate-limit.test.mjs",
     "ceramic-provider.test.mjs",
     "chrome-cookie-extraction.test.mjs",
@@ -58,6 +59,7 @@
     "serpapi-provider.test.mjs",
     "serply-provider.test.mjs",
     "sofya-provider.test.mjs",
+    "specstream-provider.test.mjs",
     "ssrf-allow-ranges-config.test.mjs",
     "ssrf-protection.test.mjs",
     "summary-cold-deadline.test.mjs",
