@@ -12,10 +12,12 @@ const CONFIG_PATH = getWebSearchConfigPath();
 const EXA_MCP_ADVANCED_TOOL = "web_search_advanced_exa";
 const EXA_MCP_BASIC_TOOL = "web_search_exa";
 const CONTENTS_TIMEOUT_MS = 60_000;
+const MAX_EXA_OBJECTIVE_LENGTH = 4096;
 
 interface WebSearchConfig {
 	exaApiKey?: unknown;
 	exaBaseUrl?: unknown;
+	exaSearchType?: unknown;
 }
 
 interface ExaSearchResponse {
@@ -45,9 +47,15 @@ interface ExaMcpRpcResponse {
 
 export interface ExaSearchOptions extends SearchOptions {
 	includeContent?: boolean;
+	objective?: string;
 	/** Restrict results to an Exa content category (e.g. "publication", "news", "company"). */
 	category?: string;
 }
+
+/** Exa's current search types; its legacy `instant`/`fast`/`deep-reasoning` aliases are not offered. */
+const EXA_SEARCH_TYPES = ["auto", "lite", "deep-lite", "deep"] as const;
+
+type ExaSearchType = (typeof EXA_SEARCH_TYPES)[number];
 
 type McpParsedResult = { title: string; url: string; content: string; publishedDate?: string; author?: string };
 
@@ -91,6 +99,15 @@ function getApiBaseUrl(): string {
 	});
 }
 
+function getSearchType(): ExaSearchType {
+	const value = loadConfig().exaSearchType;
+	if (value === undefined) return "auto";
+	if (typeof value !== "string" || !(EXA_SEARCH_TYPES as readonly string[]).includes(value)) {
+		throw new Error(`exaSearchType in ${CONFIG_PATH} must be one of ${EXA_SEARCH_TYPES.join(", ")}; got ${JSON.stringify(value)}`);
+	}
+	return value as ExaSearchType;
+}
+
 function exaApiHeaders(apiKey: string): Record<string, string> {
 	return {
 		"x-api-key": apiKey,
@@ -131,11 +148,11 @@ function mapDomainFilter(domainFilter: string[] | undefined): { includeDomains?:
 	};
 }
 
-function exaSearchArgs(query: string, options: ExaSearchOptions): Record<string, unknown> {
+function exaSearchArgs(query: string, options: ExaSearchOptions, searchType: ExaSearchType): Record<string, unknown> {
 	const startDate = options.recencyFilter ? recencyToStartDate(options.recencyFilter) : null;
 	return {
 		query,
-		type: "auto",
+		type: searchType,
 		numResults: options.numResults ?? 5,
 		...mapDomainFilter(options.domainFilter),
 		...(options.category ? { category: options.category } : {}),
@@ -445,12 +462,13 @@ function toMcpSearchResponse(text: string, options: ExaSearchOptions): SearchRes
 async function searchWithFilteredExaMcp(
 	query: string,
 	options: ExaSearchOptions,
+	searchType: ExaSearchType,
 	basicArgs: Record<string, unknown>,
 ): Promise<SearchResponse> {
 	let text: string;
 	try {
 		text = await callExaMcp(EXA_MCP_ADVANCED_TOOL, {
-			...exaSearchArgs(query, options),
+			...exaSearchArgs(query, options, searchType),
 			enableHighlights: true,
 			textMaxCharacters: options.includeContent ? 50000 : 3000,
 		}, options.signal);
@@ -464,14 +482,14 @@ async function searchWithFilteredExaMcp(
 	return toMcpSearchResponse(text, options);
 }
 
-async function searchWithExaMcp(query: string, options: ExaSearchOptions = {}): Promise<SearchResponse> {
+async function searchWithExaMcp(query: string, options: ExaSearchOptions, searchType: ExaSearchType): Promise<SearchResponse> {
 	const activityId = activityMonitor.logStart({ type: "api", query });
 	const basicArgs = { query: buildMcpQuery(query, options), numResults: options.numResults ?? 5 };
-	const filtered = !!options.includeContent || !!options.recencyFilter || !!options.domainFilter?.length || !!options.category;
+	const filtered = !!options.includeContent || !!options.recencyFilter || !!options.domainFilter?.length || !!options.category || searchType !== "auto";
 
 	try {
 		const response = filtered
-			? await searchWithFilteredExaMcp(query, options, basicArgs)
+			? await searchWithFilteredExaMcp(query, options, searchType, basicArgs)
 			: toMcpSearchResponse(await callExaMcp(EXA_MCP_BASIC_TOOL, basicArgs, options.signal), options);
 		activityMonitor.logComplete(activityId, 200);
 		return response;
@@ -499,9 +517,13 @@ export function hasExaApiKey(): boolean {
 }
 
 export async function searchWithExa(query: string, options: ExaSearchOptions = {}): Promise<SearchResponse> {
+	const searchType = getSearchType();
 	const apiKey = await getApiKey(options.signal);
 	if (!apiKey) {
-		return searchWithExaMcp(query, options);
+		return searchWithExaMcp(query, options, searchType);
+	}
+	if (options.objective !== undefined && [...options.objective].length > MAX_EXA_OBJECTIVE_LENGTH) {
+		throw new Error(`Exa objective must be ${MAX_EXA_OBJECTIVE_LENGTH} characters or fewer`);
 	}
 
 	const apiBaseUrl = getApiBaseUrl();
@@ -512,7 +534,8 @@ export async function searchWithExa(query: string, options: ExaSearchOptions = {
 			method: "POST",
 			headers: exaApiHeaders(apiKey),
 			body: JSON.stringify({
-				...exaSearchArgs(query, options),
+				...exaSearchArgs(query, options, searchType),
+				...(options.objective !== undefined ? { objective: options.objective } : {}),
 				contents: options.includeContent
 					? { text: true, highlights: true }
 					: { highlights: true },

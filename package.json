@@ -1,6 +1,6 @@
 {
   "name": "pi-web-access-desktop",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "commonjs",
   "description": "PI-Desktop plugin that ports nicobailon/pi-web-access web search and page fetching to the desktop plugin system.",

@@ -1,4 +1,5 @@
-import type { complete, Api, Message, Model } from "@earendil-works/pi-ai/compat";
+import type { complete } from "@earendil-works/pi-ai/compat";
+import type { Api, Message, Model, Usage } from "@earendil-works/pi-ai";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { existsSync, readFileSync } from "node:fs";
 import { findModelWithProviderRouting, isModelInScope } from "./summary-model-scope.ts";
@@ -18,6 +19,8 @@ export interface PageAnswer {
 	inputChars: number;
 	originalInputChars: number;
 	truncated: boolean;
+	/** The answer call's usage, for the tool result's `usage` (Pi's usage accounting). */
+	usage: Usage;
 }
 
 interface AnswerModelSelector {
@@ -157,7 +160,7 @@ export async function answerFromPage(
 	// Ask for no reasoning, clamped to what the model supports. Most models keep "off"; models that cannot
 	// disable thinking (for example Claude 5.x, whose thinkingLevelMap maps "off" to null) get their lowest
 	// supported level instead of a request the provider rejects.
-	const thinkingLevel = await awaitWithAbort(resolveThinkingLevel(model, "off"), signal);
+	const thinkingLevel = resolveThinkingLevel(model, "off");
 	const reasoning = thinkingLevel && thinkingLevel !== "off" ? thinkingLevel : undefined;
 	const options = { sessionId, cacheRetention: "none" as const, signal, maxTokens: OUTPUT_TOKENS };
 	const response = usesRegistryStreamSimple
@@ -178,5 +181,6 @@ export async function answerFromPage(
 		inputChars: pageText.length,
 		originalInputChars: input.pageText.length,
 		truncated,
+		usage: response.usage,
 	};
 }

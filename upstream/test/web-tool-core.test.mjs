@@ -88,6 +88,28 @@ function runStandalone(body, { config = {}, env = {} } = {}) {
 	}
 }
 
+test("standalone search tolerates empty optional fields without hiding missing queries", () => {
+	const { out, requests, blocked } = runStandalone(`
+		const core = createStandaloneWebToolCore();
+		return {
+			fallback: await core.webSearch({ query: "fallback query", queries: [], model: "", provider: "brave" }),
+			selected: await core.webSearch({ query: "ignored", queries: ["selected"], provider: "brave" }),
+			missing: await core.webSearch({ queries: [], model: "", provider: "brave" }),
+			blank: await core.webSearch({ query: "  ", queries: [], model: "  ", provider: "brave" }),
+		};
+	`);
+	assert.deepEqual(blocked, []);
+	assert.equal(requests.length, 2);
+	assert.equal(out.fallback.isError, undefined);
+	assert.deepEqual(out.fallback.details.queries, ["fallback query"]);
+	assert.equal(out.selected.isError, undefined);
+	assert.deepEqual(out.selected.details.queries, ["selected"]);
+	for (const result of [out.missing, out.blank]) {
+		assert.equal(result.isError, true);
+		assert.equal(result.details.error, "No query provided");
+	}
+});
+
 test("standalone auto search skips Pi-only routes and only calls where nothing succeeded are errors", () => {
 	const { out, blocked } = runStandalone(`
 		const core = createStandaloneWebToolCore();
@@ -112,6 +134,27 @@ test("standalone auto search skips Pi-only routes and only calls where nothing s
 	assert.equal(out.failedFetch.details.successful, 0);
 	assert.equal(out.failedCheck.isError, true);
 	assert.equal(out.partialCheck.isError, undefined);
+});
+
+test("web_search forwards objective to keyed Exa and not to other providers", () => {
+	const { out } = runStandalone(`
+		const originalFetch = globalThis.fetch;
+		const bodies = [];
+		globalThis.fetch = async (input, init) => {
+			if (String(input) === "https://api.exa.ai/search") {
+				bodies.push(JSON.parse(init.body));
+				return Response.json({ results: [{ title: "Source", url: "https://example.com/source", highlights: ["Evidence"] }] });
+			}
+			return originalFetch(input, init);
+		};
+		const core = createStandaloneWebToolCore();
+		const exa = await core.webSearch({ query: "exa objective", provider: "exa", objective: "Find the API limits." });
+		const brave = await core.webSearch({ query: "brave objective", provider: "brave", objective: "Find the API limits." });
+		return { bodies, exa, brave };
+	`, { config: { exaApiKey: "exa-test-key" } });
+	assert.equal(out.exa.isError, undefined);
+	assert.equal(out.brave.isError, undefined);
+	assert.deepEqual(out.bodies.map(body => body.objective), ["Find the API limits."]);
 });
 
 test("standalone includeContent waits for page content before returning", () => {
@@ -202,7 +245,8 @@ test("standalone validation failures are flagged as errors before any network ca
 	assert.deepEqual(blocked, []);
 	for (const result of Object.values(out)) {
 		assert.equal(result.isError, true);
-		assert.equal(result.details.error, result === out.findModeWithoutFindText ? "findMode requires findText" : (result === out.noQuery ? "No query provided" : (result === out.noClaim ? "Missing claim" : "No URL provided")));
+		assert.equal(result.details.error, result === out.findModeWithoutFindText ? "findMode requires findText" : (result === out.noQuery ? "No query provided" : (result === out.noClaim ? "Missing claim" : "No URL provided (received parameters: none). Use the 'url' parameter, or 'urls' for parallel fetches")));
 	}
-	assert.match(out.noUrl.content[0].text, /No URL provided\. Use the 'url' parameter/);
+	assert.match(out.noUrl.content[0].text, /No URL provided \(received parameters: none\)\. Use the 'url' parameter/);
+	assert.match(out.noQuery.content[0].text, /No query provided \(received parameters: none\)\. Send queries as an array/);
 });

@@ -59,35 +59,51 @@ pi 扩展与 PI-Desktop 插件互不兼容，但上游内部已经分成了两�
 
 ## 上游用例子集怎么来的
 
-`npm run test:upstream` 只跑 `scripts/upstream-tests.json` 里的 `include` 列表（72 个文件）。列表是把上游 153 个测试文件**逐个单独运行**后，按「退出码 0 且 `# fail 0`」筛出来的；`exclude` 里每个文件都带原因，生成脚本 `scripts/gen-port-notes.mjs` 会把它们逐条写进下面的表。
+`npm run test:upstream` 只跑 `scripts/upstream-tests.json` 里的 `include` 列表（68 个文件）。列表是把上游 153 个测试文件**逐个单独运行**后，按「退出码 0 且 `# fail 0`」筛出来的；`exclude` 里每个文件都带原因，生成脚本 `scripts/gen-port-notes.mjs` 会把它们逐条写进下面的表。
 
 排除项分类汇总：
 
 | 原因 | 文件数 |
 | --- | --- |
-| 直接导入 `upstream/index.ts`（Pi 外壳） | 42 |
-| 子进程导入 `index.ts`，撞上已发布 pi 包之间的版本不一致 | 24 |
-| 子进程验证 Pi 外壳行为，本移植故意不复刻 | 12 |
+| 直接导入 `upstream/index.ts`（Pi 外壳） | 43 |
+| 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 | 28 |
+| 子进程验证 Pi 外壳行为，本移植故意不复刻 | 9 |
 | 需要未 vendoring 的 README.md（文档而非源码） | 2 |
+| Skips every case on Windows | 1 |
+| 需要未 vendoring 的 docs/custom-providers.md（文档而非源码） | 1 |
 | 需要 `npm` CLI（Windows 上该名称不在 PATH） | 1 |
 
 逐条清单：
 
 | 文件 | 原因 |
 | --- | --- |
+| `allowed-search-providers.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
+| `anysearch-provider.test.mjs` | 子进程验证 Pi 外壳行为，本移植故意不复刻 |
+| `auth-fetch.test.mjs` | 子进程验证 Pi 外壳行为，本移植故意不复刻 |
 | `auto-summary-source.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
 | `baizhi-provider.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
+| `brightdata-unlocker.test.mjs` | 子进程验证 Pi 外壳行为，本移植故意不复刻 |
+| `browser-cookie-consent.test.mjs` | Skips every case on Windows |
 | `cloudflare-search-provider.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
 | `codemode-nested-calls.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
 | `codemode-structured-results.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
 | `concurrent-sessions.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
+| `config-path.test.mjs` | 子进程验证 Pi 外壳行为，本移植故意不复刻 |
+| `curator-fallback.test.mjs` | 需要未 vendoring 的 README.md（文档而非源码） |
 | `curator-run.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
+| `custom-search-providers.test.mjs` | 需要未 vendoring 的 docs/custom-providers.md（文档而非源码） |
 | `exa-result-metadata.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
 | `exa-source-label.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
+| `fetch-answer-continuation.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
 | `fetch-answer-storage.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
+| `fetch-answer-usage.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
 | `fetch-cache-storage.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
 | `fetch-error-status.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
+| `fetch-extract.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
+| `fetch-local-pdf.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
+| `fetch-mode-config.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
 | `fetch-modes.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
+| `fetch-multi-answer.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
 | `fetch-not-found-guidance.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
 | `fetch-pdf-answer.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
 | `fetch-redirect-policy.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
@@ -96,66 +112,56 @@ pi 扩展与 PI-Desktop 插件互不兼容，但上游内部已经分成了两�
 | `get-search-content.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
 | `github-issue-pr.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
 | `helper-model-selector.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
+| `inline-content-config.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
+| `jina-search.test.mjs` | 需要未 vendoring 的 README.md（文档而非源码） |
+| `lazy-extract-load.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
+| `linkup-provider.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
+| `local-video-oversize.test.mjs` | 子进程验证 Pi 外壳行为，本移植故意不复刻 |
 | `mcp-server.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
 | `new-search-providers.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
+| `openai-alpha-search.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
+| `package-typebox-dependency.test.mjs` | 需要 `npm` CLI（Windows 上该名称不在 PATH） |
 | `page-query.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
 | `pdf-config.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
+| `pdf-extract.test.mjs` | 子进程验证 Pi 外壳行为，本移植故意不复刻 |
 | `perplexity-timeout.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
 | `provider-argument.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
+| `provider-credential-source.test.mjs` | 子进程验证 Pi 外壳行为，本移植故意不复刻 |
+| `provider-precedence.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
 | `proxy-transport.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
+| `publish-wrapper.test.mjs` | 子进程验证 Pi 外壳行为，本移植故意不复刻 |
+| `querit-provider.test.mjs` | 子进程验证 Pi 外壳行为，本移植故意不复刻 |
 | `query-rewrite.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
 | `readme-tool-params.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
+| `retrieval-only-fetch-modes.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
+| `retrieval-only-search.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
+| `retrieval-only-workflows.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
 | `rsc-fallback.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
+| `search-providers.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
 | `search-routing-weak-results.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
+| `search-routing.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
 | `source-check.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
 | `stored-response-id.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
 | `summary-model-scope.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
 | `summary-opencode-session.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
 | `summary-prompt-snippets.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
 | `summary-provider-routing.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
+| `tool-activation-sdk.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
+| `tool-activation-version.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
+| `tool-activation.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
+| `tool-arguments.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
+| `tool-definition-size.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
+| `tool-error-flag.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
 | `tool-registration-config.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
 | `upgrade-notice.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
 | `virtual-model-nested-calls.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
+| `web-search-answer-render.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
+| `web-search-concurrency.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
+| `web-search-model-override.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
+| `web-search-output-boundary.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
+| `web-search-query-expand.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
+| `web-search-response-id.test.mjs` | 子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出 |
 | `zai-provider.test.mjs` | 直接导入 `upstream/index.ts`（Pi 外壳） |
-| `allowed-search-providers.test.mjs` | 子进程导入 `index.ts`，撞上已发布 pi 包之间的版本不一致 |
-| `anysearch-provider.test.mjs` | 子进程验证 Pi 外壳行为，本移植故意不复刻 |
-| `auth-fetch.test.mjs` | 子进程验证 Pi 外壳行为，本移植故意不复刻 |
-| `brightdata-serp.test.mjs` | 子进程验证 Pi 外壳行为，本移植故意不复刻 |
-| `brightdata-unlocker.test.mjs` | 子进程验证 Pi 外壳行为，本移植故意不复刻 |
-| `config-path.test.mjs` | 子进程验证 Pi 外壳行为，本移植故意不复刻 |
-| `curator-fallback.test.mjs` | 需要未 vendoring 的 README.md（文档而非源码） |
-| `fetch-answer-continuation.test.mjs` | 子进程导入 `index.ts`，撞上已发布 pi 包之间的版本不一致 |
-| `fetch-extract.test.mjs` | 子进程导入 `index.ts`，撞上已发布 pi 包之间的版本不一致 |
-| `fetch-mode-config.test.mjs` | 子进程导入 `index.ts`，撞上已发布 pi 包之间的版本不一致 |
-| `fetch-multi-answer.test.mjs` | 子进程导入 `index.ts`，撞上已发布 pi 包之间的版本不一致 |
-| `inline-content-config.test.mjs` | 子进程导入 `index.ts`，撞上已发布 pi 包之间的版本不一致 |
-| `jina-search.test.mjs` | 需要未 vendoring 的 README.md（文档而非源码） |
-| `lazy-extract-load.test.mjs` | 子进程导入 `index.ts`，撞上已发布 pi 包之间的版本不一致 |
-| `linkup-provider.test.mjs` | 子进程导入 `index.ts`，撞上已发布 pi 包之间的版本不一致 |
-| `local-video-oversize.test.mjs` | 子进程验证 Pi 外壳行为，本移植故意不复刻 |
-| `openai-alpha-search.test.mjs` | 子进程导入 `index.ts`，撞上已发布 pi 包之间的版本不一致 |
-| `package-typebox-dependency.test.mjs` | 需要 `npm` CLI（Windows 上该名称不在 PATH） |
-| `pdf-extract.test.mjs` | 子进程验证 Pi 外壳行为，本移植故意不复刻 |
-| `provider-credential-source.test.mjs` | 子进程验证 Pi 外壳行为，本移植故意不复刻 |
-| `provider-precedence.test.mjs` | 子进程导入 `index.ts`，撞上已发布 pi 包之间的版本不一致 |
-| `publish-wrapper.test.mjs` | 子进程验证 Pi 外壳行为，本移植故意不复刻 |
-| `querit-provider.test.mjs` | 子进程验证 Pi 外壳行为，本移植故意不复刻 |
-| `search-providers.test.mjs` | 子进程导入 `index.ts`，撞上已发布 pi 包之间的版本不一致 |
-| `search-routing.test.mjs` | 子进程导入 `index.ts`，撞上已发布 pi 包之间的版本不一致 |
-| `search1api.test.mjs` | 子进程验证 Pi 外壳行为，本移植故意不复刻 |
-| `serpdive-provider.test.mjs` | 子进程验证 Pi 外壳行为，本移植故意不复刻 |
-| `tool-activation-sdk.test.mjs` | 子进程导入 `index.ts`，撞上已发布 pi 包之间的版本不一致 |
-| `tool-activation-version.test.mjs` | 子进程导入 `index.ts`，撞上已发布 pi 包之间的版本不一致 |
-| `tool-activation.test.mjs` | 子进程导入 `index.ts`，撞上已发布 pi 包之间的版本不一致 |
-| `tool-arguments.test.mjs` | 子进程导入 `index.ts`，撞上已发布 pi 包之间的版本不一致 |
-| `tool-definition-size.test.mjs` | 子进程导入 `index.ts`，撞上已发布 pi 包之间的版本不一致 |
-| `tool-error-flag.test.mjs` | 子进程导入 `index.ts`，撞上已发布 pi 包之间的版本不一致 |
-| `web-search-answer-render.test.mjs` | 子进程导入 `index.ts`，撞上已发布 pi 包之间的版本不一致 |
-| `web-search-concurrency.test.mjs` | 子进程导入 `index.ts`，撞上已发布 pi 包之间的版本不一致 |
-| `web-search-model-override.test.mjs` | 子进程导入 `index.ts`，撞上已发布 pi 包之间的版本不一致 |
-| `web-search-output-boundary.test.mjs` | 子进程导入 `index.ts`，撞上已发布 pi 包之间的版本不一致 |
-| `web-search-query-expand.test.mjs` | 子进程导入 `index.ts`，撞上已发布 pi 包之间的版本不一致 |
-| `web-search-response-id.test.mjs` | 子进程导入 `index.ts`，撞上已发布 pi 包之间的版本不一致 |
 
 上述排除都与本移植的行为无关：它们要么直接/间接导入 `upstream/index.ts`（本移植不使用的 pi 外壳），要么在子进程里依赖已发布的 pi 包（`@earendil-works/pi-coding-agent` 1.0.4 与它的 `@earendil-works/pi-codemode` 传递依赖对 `MCP_TYPESCRIPT_PREAMBLE` 的导出一致性有缺口，子进程在断言前就退出），要么需要本仓库不 vendoring 的文档/CLI。
 

@@ -35,21 +35,19 @@ import {
 import {
   ALL_SEARCH_PROVIDERS,
   RESOLVED_SEARCH_PROVIDERS,
+  getAvailableCustomSearchProviders,
   getAllowedSearchProviders,
+  type BuiltinSearchProvider,
   type ProviderAvailability,
-  type ResolvedSearchProvider,
 } from "../upstream/gemini-search.ts";
 
 // Availability probes, in the same set upstream's Pi shell uses. Each reads the
 // config file or the environment only; the three that accepted an
 // `ExtensionContext` are called without one, exactly like upstream's MCP host.
 import { isAnySearchAvailable } from "../upstream/anysearch.ts";
-import { isAutomAvailable } from "../upstream/autom.ts";
 import { isBochaAvailable } from "../upstream/bocha.ts";
 import { isBraveAvailable } from "../upstream/brave.ts";
-import { isBrightDataAvailable } from "../upstream/brightdata.ts";
 import { isCeramicAvailable } from "../upstream/ceramic.ts";
-import { isCloroAvailable } from "../upstream/cloro.ts";
 import { isCloudflareSearchAvailable } from "../upstream/cloudflare-search.ts";
 import { isDeepSeekAvailable } from "../upstream/deepseek.ts";
 import { isDegoogAvailable } from "../upstream/degoog.ts";
@@ -67,28 +65,17 @@ import { isMistralAvailable } from "../upstream/mistral-search.ts";
 import { isNineRouterAvailable } from "../upstream/ninerouter.ts";
 import { isOllamaAvailable } from "../upstream/ollama.ts";
 import { isOpenAISearchAvailable } from "../upstream/openai-search.ts";
-import { isOutcrawlAvailable } from "../upstream/outcrawl.ts";
 import { isParallelMcpAvailable } from "../upstream/parallel-mcp.ts";
 import { isParallelAvailable } from "../upstream/parallel.ts";
 import { isPerplexityAvailable } from "../upstream/perplexity.ts";
 import { isQueritAvailable } from "../upstream/querit.ts";
-import { isSearch1APIAvailable } from "../upstream/search1api.ts";
-import { isSearchApiAvailable } from "../upstream/searchapi.ts";
 import { isSearchinfinityAvailable } from "../upstream/searchinfinity.ts";
 import { isSearXNGAvailable } from "../upstream/searxng.ts";
-import { isSerpApiAvailable } from "../upstream/serpapi.ts";
-import { isSerpBaseAvailable } from "../upstream/serpbase.ts";
-import { isSerpdiveAvailable } from "../upstream/serpdive.ts";
-import { isSerperAvailable } from "../upstream/serper.ts";
-import { isSerplyAvailable } from "../upstream/serply.ts";
-import { isSofyaAvailable } from "../upstream/sofya.ts";
-import { isSpecStreamAvailable } from "../upstream/specstream.ts";
 import { isTabstackAvailable } from "../upstream/tabstack.ts";
 import { isTavilyAvailable } from "../upstream/tavily.ts";
 import { isTinyFishAvailable } from "../upstream/tinyfish.ts";
 import { isValyuAvailable } from "../upstream/valyu.ts";
 import { isXaiSearchAvailable } from "../upstream/xai-search.ts";
-import { isXcrawlAvailable } from "../upstream/xcrawl.ts";
 import { isYouAvailable } from "../upstream/you.ts";
 
 export type ToolRisk = "low" | "medium" | "high";
@@ -256,7 +243,7 @@ export function createAgentTools(options: AgentToolsOptions = {}): AgentToolsHan
  * nothing unless `allowBrowserCookies` is on. */
 async function getProviderAvailability(): Promise<ProviderAvailability> {
   const allowed = new Set(getAllowedSearchProviders());
-  const has = (provider: ResolvedSearchProvider) => allowed.has(provider);
+  const has = (provider: BuiltinSearchProvider) => allowed.has(provider);
   const probe = async <T>(run: () => T | Promise<T>, fallback: T): Promise<T> => {
     try {
       return await run();
@@ -269,13 +256,12 @@ async function getProviderAvailability(): Promise<ProviderAvailability> {
   // A browser login counts too, exactly as upstream counts it. The probe returns
   // null before touching any cookie unless `allowBrowserCookies` is enabled.
   const geminiWeb = has("gemini") && (await probe(() => isGeminiWebAvailable(), null)) !== null;
-  const providers: Record<ResolvedSearchProvider, boolean> = {
+  const providers: Record<BuiltinSearchProvider, boolean> = {
     openai: has("openai") && await probe(() => isOpenAISearchAvailable(undefined), false),
     brave: has("brave") && await probe(() => isBraveAvailable(), false),
     parallel: has("parallel") && await probe(() => isParallelAvailable(), false),
     "parallel-mcp": has("parallel-mcp") && await probe(() => isParallelMcpAvailable(), false),
     tinyfish: has("tinyfish") && await probe(() => isTinyFishAvailable(), false),
-    search1api: has("search1api") && await probe(() => isSearch1APIAvailable(), false),
     searchinfinity: has("searchinfinity") && await probe(() => isSearchinfinityAvailable(), false),
     querit: has("querit") && await probe(() => isQueritAvailable(), false),
     tavily: has("tavily") && await probe(() => isTavilyAvailable(), false),
@@ -289,20 +275,13 @@ async function getProviderAvailability(): Promise<ProviderAvailability> {
     gemini: geminiApi || geminiWeb,
     kimi: has("kimi") && await probe(() => isKimiSearchAvailable(undefined), false),
     exa: has("exa") && await probe(() => isExaAvailable(), false),
-    serpdive: has("serpdive") && await probe(() => isSerpdiveAvailable(), false),
     kagi: has("kagi") && await probe(() => isKagiAvailable(), false),
     ollama: has("ollama") && await probe(() => isOllamaAvailable(), false),
     anysearch: has("anysearch") && await probe(() => isAnySearchAvailable(), false),
     xai: has("xai") && await probe(() => isXaiSearchAvailable(undefined), false),
     mistral: has("mistral") && await probe(() => isMistralAvailable(), false),
-    brightdata: has("brightdata") && await probe(() => isBrightDataAvailable(), false),
-    serpbase: has("serpbase") && await probe(() => isSerpBaseAvailable(), false),
-    serpapi: has("serpapi") && await probe(() => isSerpApiAvailable(), false),
-    serper: has("serper") && await probe(() => isSerperAvailable(), false),
-    serply: has("serply") && await probe(() => isSerplyAvailable(), false),
     valyu: has("valyu") && await probe(() => isValyuAvailable(), false),
     bocha: has("bocha") && await probe(() => isBochaAvailable(), false),
-    xcrawl: has("xcrawl") && await probe(() => isXcrawlAvailable(), false),
     // `baizhi` and `zai` reach their hosted servers through the MCP client
     // transport, which this build replaces with a stub so the package carries no
     // `new Function` (see `src/shims/mcp-client.ts`). Their API-key probes would
@@ -316,21 +295,14 @@ async function getProviderAvailability(): Promise<ProviderAvailability> {
     linkup: has("linkup") && await probe(() => isLinkupAvailable(), false),
     ninerouter: has("ninerouter") && await probe(() => isNineRouterAvailable(), false),
     cloudflare: has("cloudflare") && await probe(() => isCloudflareSearchAvailable(), false),
-    searchapi: has("searchapi") && await probe(() => isSearchApiAvailable(), false),
-    outcrawl: has("outcrawl") && await probe(() => isOutcrawlAvailable(), false),
-    sofya: has("sofya") && await probe(() => isSofyaAvailable(), false),
-    cloro: has("cloro") && await probe(() => isCloroAvailable(), false),
-    // Autom and SpecStream are explicit-only upstream: they never join the `all`
-    // aggregate, so they only show up when a call names them in `provider`.
-    autom: has("autom") && await probe(() => isAutomAvailable(), false),
-    specstream: has("specstream") && await probe(() => isSpecStreamAvailable(), false),
     tabstack: has("tabstack") && await probe(() => isTabstackAvailable(), false),
   };
 
   return {
     all: ALL_SEARCH_PROVIDERS.some((provider) =>
-      provider === "gemini" ? geminiApi || geminiWeb : provider === "auto" ? false : providers[provider as ResolvedSearchProvider],
+      provider === "gemini" ? geminiApi || geminiWeb : providers[provider],
     ),
+    customProviders: getAvailableCustomSearchProviders(),
     ...providers,
   };
 }

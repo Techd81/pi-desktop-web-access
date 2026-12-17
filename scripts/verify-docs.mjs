@@ -31,7 +31,7 @@ const REQUIREMENTS = [
   {
     file: "upstream/PATCHES.md",
     label: "patch whitelist",
-    contains: ["| File | Reason |", "896d75bec55e316726db287a870eb166c4e3f40c"],
+    contains: ["| File | Reason |", "33ee3567650038168ddca0ecaa42e8177eaec29a"],
   },
   {
     file: "LICENSE",
@@ -41,7 +41,7 @@ const REQUIREMENTS = [
   {
     file: "upstream.lock.json",
     label: "upstream lock",
-    contains: ["896d75bec55e316726db287a870eb166c4e3f40c", "\"files\""],
+    contains: ["33ee3567650038168ddca0ecaa42e8177eaec29a", "\"files\""],
   },
 ];
 

@@ -35,7 +35,6 @@ function runChild(script, env) {
 		"OPENAI_API_KEY",
 		"PARALLEL_API_KEY",
 		"TINYFISH_API_KEY",
-		"SEARCH1API_KEY",
 		"SEARCHINFINITY_API_KEY",
 		"QUERIT_API_KEY",
 		"PERPLEXITY_API_KEY",
@@ -58,9 +57,9 @@ test("previously unsupported providers resolve explicit env and command sources 
 	const tabstackMarker = join(await mkdtemp(join(tmpdir(), "pi-web-access-credential-marker-")), "tabstack-ran");
 	const { home, agentDir } = await createHome({
 		braveApiKey: "${BRAVE_SCOPED_KEY}",
-		openaiApiKey: `!touch ${openaiMarker} && printf openai-command-key`,
-		tavilyApiKey: `!touch ${tavilyMarker} && printf tavily-command-key`,
-		tabstackApiKey: `!touch ${tabstackMarker} && printf tabstack-command-key`,
+		openaiApiKey: `!touch ${JSON.stringify(openaiMarker)} && printf openai-command-key`,
+		tavilyApiKey: `!touch ${JSON.stringify(tavilyMarker)} && printf tavily-command-key`,
+		tabstackApiKey: `!touch ${JSON.stringify(tabstackMarker)} && printf tabstack-command-key`,
 	});
 	const child = runChild(`
 		import { existsSync } from "node:fs";

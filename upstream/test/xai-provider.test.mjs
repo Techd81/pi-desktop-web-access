@@ -19,7 +19,7 @@ function runChild(script, env) {
 	const childEnv = { ...process.env };
 	for (const key of [
 		"PI_CODING_AGENT_DIR", "XDG_CONFIG_HOME", "XAI_API_KEY", "ANYSEARCH_API_KEY", "OPENAI_API_KEY", "BRAVE_API_KEY",
-		"PARALLEL_API_KEY", "TINYFISH_API_KEY", "TAVILY_API_KEY", "JINA_API_KEY", "SERPDIVE_API_KEY", "KAGI_API_KEY", "OLLAMA_API_KEY", "SERPBASE_API_KEY", "SEARXNG_BASE_URL", "EXA_API_KEY",
+		"PARALLEL_API_KEY", "TINYFISH_API_KEY", "TAVILY_API_KEY", "JINA_API_KEY", "KAGI_API_KEY", "OLLAMA_API_KEY", "SEARXNG_BASE_URL", "EXA_API_KEY",
 		"PERPLEXITY_API_KEY", "GEMINI_API_KEY",
 	]) delete childEnv[key];
 	Object.assign(childEnv, env);
@@ -162,6 +162,23 @@ test("xAI folds recency and domain filters into the prompt rather than tool para
 	assert.match(body.input, /Only use sources from: example\.com\./);
 	assert.match(body.input, /Do not use sources from: spam\.example\./);
 	assert.match(body.input, /around 4 distinct sources/);
+});
+
+test("xAI tells the model today's date so relative-time queries resolve", async () => {
+	const home = await createHome({ xaiApiKey: "xai-key" });
+	const child = runChild(`
+		let captured;
+		globalThis.fetch = async (_url, init) => { captured = JSON.parse(init.body); return new Response(${JSON.stringify(successBody())}, { status: 200 }); };
+		const { searchWithXai } = await import(${JSON.stringify(xaiModuleUrl)});
+		const before = new Date().toISOString().slice(0, 10);
+		await searchWithXai("what did @xai post in the last 3 days?", {});
+		const after = new Date().toISOString().slice(0, 10);
+		console.log(JSON.stringify({ input: captured.input, dates: [before, after] }));
+	`, { PI_CODING_AGENT_DIR: home });
+	assert.equal(child.status, 0, child.stderr);
+	const { input, dates } = JSON.parse(child.stdout.trim());
+	assert.ok(dates.some((date) => input.includes(`Today's date is ${date} (UTC).`)), input);
+	assert.match(input, /what did @xai post in the last 3 days\?$/);
 });
 
 // The registry path survives model retirement by walking the appropriate
@@ -340,11 +357,9 @@ test("curator page exposes xAI as a manual provider", async () => {
 			brave: false,
 			parallel: false,
 			tinyfish: false,
-			search1api: false,
 			searchinfinity: false,
 			querit: false,
 			tavily: false,
-			serpdive: false,
 			searxng: false,
 			perplexity: false,
 			exa: false,

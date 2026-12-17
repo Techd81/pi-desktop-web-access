@@ -1,4 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
+import { extname } from "node:path";
+import { pathToFileURL } from "node:url";
 import type TurndownService from "turndown";
 import pLimit from "p-limit";
 import { activityMonitor } from "./activity.ts";
@@ -6,27 +9,29 @@ import { extractRSCContent } from "./rsc-extract.ts";
 import { extractPDFToMarkdown, isPDF, loadPDFConfig } from "./pdf-extract.ts";
 import { extractGitHub, parseGitHubUrl } from "./github-extract.ts";
 import { extractGitHubIssuePr, parseGitHubIssuePrUrl } from "./github-issue-pr.ts";
-import { isYouTubeURL, isYouTubeEnabled, extractYouTube, extractYouTubeFrame, extractYouTubeFrames, getYouTubeStreamInfo } from "./youtube-extract.ts";
+import { isYouTubeURL, isYouTubeEnabled, extractYouTube, extractYouTubeFrame, extractYouTubeFrames, getYouTubeStreamInfo, youTubeAccessError } from "./youtube-extract.ts";
 import { CredentialResolutionError } from "./credential-source.ts";
 import { extractWithUrlContext, extractWithGeminiWeb } from "./gemini-url-context.ts";
+import { browserCookieAccessHint, browserCookieAccessHintLine } from "./gemini-web.ts";
+import type { BrowserCookieConsent } from "./gemini-web-config.ts";
 import { extractWithParallel, isParallelAvailable } from "./parallel.ts";
 import { extractWithParallelMcp } from "./parallel-mcp.ts";
 import { extractWithTinyFish, isTinyFishAvailable } from "./tinyfish.ts";
-import { extractWithDeepSeek, isDeepSeekAvailable } from "./deepseek.ts";
+import { extractWithDeepSeek, isDeepSeekAvailable, type PiProviderRegistry } from "./deepseek.ts";
 import { extractWithExa, hasExaApiKey } from "./exa.ts";
-import { extractWithSearch1API, isSearch1APIAvailable } from "./search1api.ts";
 import { extractWithQuerit, isQueritAvailable } from "./querit.ts";
 import { extractWithTabstack, isTabstackAvailable } from "./tabstack.ts";
-import { extractWithSpecStream, isSpecStreamAvailable } from "./specstream.ts";
 import { extractWithKagi, isKagiExtractAvailable } from "./kagi.ts";
 import { extractWithOllama, isOllamaFetchAvailable } from "./ollama.ts";
 import { extractWithFirecrawl, isFirecrawlAvailable } from "./firecrawl.ts";
 import { extractWithCrawl4ai, isCrawl4aiAvailable } from "./crawl4ai.ts";
 import { extractWithBrightDataUnlocker, isBrightDataUnlockerAvailable } from "./brightdata-unlocker.ts";
-import { isVideoFile, extractVideo, extractVideoFrame, getLocalVideoDuration } from "./video-extract.ts";
+import { isVideoFile, extractVideo, extractVideoFrame, getLocalVideoDuration, localFilePath, resolveFilePath } from "./video-extract.ts";
 import { appendDeclaredWebLinks, discoverDeclaredWebLinks, type DeclaredWebLink } from "./declared-web-links.ts";
 import { fetchRemoteUrl, loadConfiguredFetchContentUserAgent, loadFetchContentCurl, loadFetchContentDomainPolicy, loadFetchContentRedirectPolicy, loadFetchContentUserAgent, loadSsrfConfig, trustedEnvProxyFor, validateRemoteUrl, type DomainPolicy, type Lookup, type RedirectPolicy, type SsrfConfig } from "./ssrf-protection.ts";
 import { createCurlFetch, formatSeconds, getWebSearchConfigPath, type ProxiedRequestInit } from "./utils.ts";
+import { getRetrievalOnlyPolicy, isModelFetchProvider, retrievalOnlyExhaustedError } from "./retrieval-only.ts";
+import { extractWithCustomProvider, parseCustomFetchProviders, type CustomFetchProviderConfig } from "./custom-fetch.ts";
 import { isImageEnabled } from "./feature-config.ts";
 import { assertAuthFetchUrl, authFetchRedirectGuard, type AuthFetchProfile } from "./auth-fetch.ts";
 import { getBrowserCookiesForHosts, getLastBrowserCookieDiagnostic } from "./chrome-cookies.ts";
@@ -72,11 +77,13 @@ function loadFetchTimeoutMs(): number {
 const NON_RECOVERABLE_ERRORS = ["Unsupported content type", "Response too large", "PDF extraction is disabled", "Image fetching is disabled", "fetchContent.curl command not found"];
 const MIN_USEFUL_CONTENT = 500;
 const SUPPORTED_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
-const FETCH_PROVIDERS = ["http", "firecrawl", "crawl4ai", "jina", "tinyfish", "search1api", "querit", "kagi", "ollama", "parallel", "parallel-mcp", "brightdata", "gemini", "deepseek", "exa", "tabstack", "specstream"] as const;
-type FetchProvider = typeof FETCH_PROVIDERS[number];
-type FetchRouting = { providers: FetchProvider[]; allowRemoteHostedProviders: boolean };
-const DEFAULT_FETCH_PROVIDER_ORDER: FetchProvider[] = ["http", "firecrawl", "crawl4ai", "jina", "tinyfish", "search1api", "querit", "kagi", "ollama", "parallel", "brightdata", "gemini"];
-const REMOTE_HOSTED_FETCH_PROVIDERS = new Set<FetchProvider>(["jina", "tinyfish", "search1api", "querit", "kagi", "ollama", "parallel", "parallel-mcp", "brightdata", "gemini", "deepseek", "exa", "tabstack", "specstream"]);
+export const FETCH_PROVIDERS = ["http", "firecrawl", "crawl4ai", "jina", "tinyfish", "querit", "kagi", "ollama", "parallel", "parallel-mcp", "brightdata", "gemini", "deepseek", "exa", "tabstack"] as const;
+const REMOVED_FETCH_PROVIDERS = ["search1api", "specstream"];
+export type FetchProvider = typeof FETCH_PROVIDERS[number];
+// `providers` holds built-in names and names defined under customFetchProviders.
+type FetchRouting = { providers: string[]; allowRemoteHostedProviders: boolean; custom: Map<string, CustomFetchProviderConfig> };
+const DEFAULT_FETCH_PROVIDER_ORDER: FetchProvider[] = ["http", "firecrawl", "crawl4ai", "jina", "tinyfish", "querit", "kagi", "ollama", "parallel", "brightdata", "gemini"];
+const REMOTE_HOSTED_FETCH_PROVIDERS = new Set<string>(["jina", "tinyfish", "querit", "kagi", "ollama", "parallel", "parallel-mcp", "brightdata", "gemini", "deepseek", "exa", "tabstack"]);
 
 function isDefuddleConsoleError(args: Parameters<typeof console.error>): boolean {
 	const prefix = args[0];
@@ -174,7 +181,7 @@ function redirectPolicyRouteRefusal(url: string, path: string): ExtractedContent
 
 async function resolveAuthCookieHeader(url: string | URL, profile: AuthFetchProfile): Promise<string> {
 	const parsed = assertAuthFetchUrl(profile, url.toString());
-	const result = await getBrowserCookiesForHosts({ hosts: [parsed.hostname], profile: profile.chromeProfile, requestUrl: parsed });
+	const result = await getBrowserCookiesForHosts({ hosts: [parsed.hostname], browser: profile.browser, profile: profile.chromeProfile, requestUrl: parsed });
 	if (result?.cookieHeader) return result.cookieHeader;
 	if (!result) {
 		const diagnostic = getLastBrowserCookieDiagnostic();
@@ -231,7 +238,7 @@ async function fetchAuthenticatedRemoteUrl(
 
 function loadFetchRouting(): FetchRouting {
 	if (!existsSync(WEB_SEARCH_CONFIG_PATH)) {
-		return { providers: DEFAULT_FETCH_PROVIDER_ORDER, allowRemoteHostedProviders: false };
+		return { providers: DEFAULT_FETCH_PROVIDER_ORDER, allowRemoteHostedProviders: false, custom: new Map() };
 	}
 
 	let raw: Record<string, unknown>;
@@ -246,8 +253,9 @@ function loadFetchRouting(): FetchRouting {
 		throw new Error(`Failed to parse ${WEB_SEARCH_CONFIG_PATH}: ${message}`);
 	}
 
+	const custom = parseCustomFetchProviders(raw.customFetchProviders, [...FETCH_PROVIDERS, ...REMOVED_FETCH_PROVIDERS], WEB_SEARCH_CONFIG_PATH);
 	if (!Object.hasOwn(raw, "fetchRouting")) {
-		return { providers: DEFAULT_FETCH_PROVIDER_ORDER, allowRemoteHostedProviders: false };
+		return { providers: DEFAULT_FETCH_PROVIDER_ORDER, allowRemoteHostedProviders: false, custom };
 	}
 	const routing = raw.fetchRouting;
 	if (!routing || typeof routing !== "object" || Array.isArray(routing)) {
@@ -256,7 +264,7 @@ function loadFetchRouting(): FetchRouting {
 
 	const routingConfig = routing as Record<string, unknown>;
 	const providersValue = routingConfig.providers;
-	let providers = DEFAULT_FETCH_PROVIDER_ORDER;
+	let providers: string[] = DEFAULT_FETCH_PROVIDER_ORDER;
 	if (providersValue !== undefined) {
 		if (!Array.isArray(providersValue) || providersValue.length === 0) {
 			throw new Error(`fetchRouting.providers in ${WEB_SEARCH_CONFIG_PATH} must be a non-empty array`);
@@ -265,13 +273,16 @@ function loadFetchRouting(): FetchRouting {
 		providers = [];
 		for (const provider of providersValue) {
 			const normalized = typeof provider === "string" ? provider.trim().toLowerCase() : "";
-			if (!FETCH_PROVIDERS.includes(normalized as FetchProvider)) {
+			if (REMOVED_FETCH_PROVIDERS.includes(normalized)) {
+				throw new Error(`fetchRouting.providers in ${WEB_SEARCH_CONFIG_PATH} lists ${normalized}, which was removed as a fetch provider; remove it from fetchRouting.providers`);
+			}
+			if (!FETCH_PROVIDERS.includes(normalized as FetchProvider) && !custom.has(normalized)) {
 				throw new Error(`fetchRouting.providers in ${WEB_SEARCH_CONFIG_PATH} contains an invalid provider: ${String(provider)}`);
 			}
-			if (providers.includes(normalized as FetchProvider)) {
+			if (providers.includes(normalized)) {
 				throw new Error(`fetchRouting.providers in ${WEB_SEARCH_CONFIG_PATH} must not contain duplicates: ${normalized}`);
 			}
-			providers.push(normalized as FetchProvider);
+			providers.push(normalized);
 		}
 	}
 
@@ -280,7 +291,7 @@ function loadFetchRouting(): FetchRouting {
 		throw new Error(`fetchRouting.allowRemoteHostedProviders in ${WEB_SEARCH_CONFIG_PATH} must be a boolean`);
 	}
 
-	return { providers, allowRemoteHostedProviders: allowRemoteHostedProvidersValue === true };
+	return { providers, allowRemoteHostedProviders: allowRemoteHostedProvidersValue === true, custom };
 }
 
 /** Names of the search/fetch tools the caller has actually registered, so
@@ -314,7 +325,7 @@ function notFoundGuidance(result: ExtractedContent, toolNames?: RegisteredToolNa
 /** Fallback-list hint for the keyless Jina Reader. Returns null when Jina
  * already ran for this fetch, and otherwise names only the config change still
  * missing, so users keep their existing or default provider order. */
-function jinaReaderGuidance(routing: FetchRouting, providerOrder: FetchProvider[], needsRemoteOptIn: boolean): string | null {
+function jinaReaderGuidance(routing: FetchRouting, providerOrder: string[], needsRemoteOptIn: boolean): string | null {
 	if (providerOrder.includes("jina")) return null;
 	const privacy = "target URLs are fetched through Jina's infrastructure";
 	const optInCaveat = "this also allows the other hosted providers in your fetch provider order";
@@ -386,9 +397,13 @@ export interface ExtractOptions {
 	rejectDirectImages?: string;
 	/** Custom DNS resolver used for SSRF validation. Primarily a test seam. */
 	lookup?: Lookup;
+	/** pi's model registry, so a provider signed in to pi supplies its own credential. */
+	modelRegistry?: PiProviderRegistry;
 	/** "same-origin" refuses cross-origin redirects and extraction paths whose redirect
 	 * chain cannot be observed. fetchContent.redirects in config is a floor. */
 	redirects?: RedirectPolicy;
+	/** Lets video analysis ask the user to turn on browser cookie access for Gemini Web. */
+	browserCookieConsent?: BrowserCookieConsent;
 }
 
 /** Resolve the direct HTTP/Jina fetch budget, with a per-call override taking precedence. */
@@ -545,6 +560,56 @@ function safeVideoInfo(url: string): LocalVideoInfoResult {
 		return info ? { status: "video", info } : { status: "not-video" };
 	} catch (err) {
 		return { status: "invalid", error: errorMessage(err) };
+	}
+}
+
+async function extractLocalPDF(
+	url: string,
+	filePath: string,
+	signal: AbortSignal | undefined,
+	options: ExtractOptions | undefined,
+): Promise<ExtractedContent> {
+	try {
+		const absolutePath = resolveFilePath(filePath);
+		const info = absolutePath ? await stat(absolutePath) : null;
+		if (!absolutePath || !info?.isFile()) {
+			return { url, title: "", content: "", error: `Local file not found: ${filePath}` };
+		}
+		if (extname(filePath).toLowerCase() !== ".pdf") {
+			return { url, title: "", content: "", error: "Local files: only PDFs, and videos when video is enabled, can be read" };
+		}
+		const pdfConfig = loadPDFConfig();
+		if (!pdfConfig.enabled) {
+			return { url, title: "", content: "", error: "PDF extraction is disabled by pdf.enabled", mimeType: "application/pdf" };
+		}
+		const maxBytes = pdfConfig.maxSizeMB * 1024 * 1024;
+		if (info.size > maxBytes) {
+			return { url, title: "", content: "", error: pdfSizeLimitError(pdfConfig.maxSizeMB).message };
+		}
+		const bytes = await readFile(absolutePath, { signal });
+		if (signal?.aborted) return abortedResult(url);
+		// The file can grow between stat and read.
+		if (bytes.byteLength > maxBytes) {
+			return { url, title: "", content: "", error: pdfSizeLimitError(pdfConfig.maxSizeMB).message };
+		}
+		const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+		const result = await extractPDFToMarkdown(buffer, pathToFileURL(absolutePath).href, { signal });
+		if (signal?.aborted) return abortedResult(url);
+		return {
+			url,
+			title: result.title,
+			content: options?.mode === "answer" || options?.mode === "extract"
+				? result.content
+				: `PDF extracted and saved to: ${result.outputPath}\n\n${result.content}`,
+			error: null,
+		};
+	} catch (err) {
+		if (isAbortError(err)) return abortedResult(url);
+		const message = errorMessage(err);
+		if (err instanceof CredentialResolutionError || isConfigParseError(err)) {
+			return { url, title: "", content: "", error: message };
+		}
+		return { url, title: "", content: "", error: `PDF extraction failed: ${message}` };
 	}
 }
 
@@ -751,12 +816,15 @@ export async function extractContent(
 		try {
 			const result = await extractVideo(localVideo.info, signal, options);
 			if (signal?.aborted) return abortedResult(url);
-			return result ?? { url, title: "", content: "", error: `Video analysis requires Gemini access. Either:\n  1. Sign into gemini.google.com in Chrome (free, uses cookies)\n  2. Set GEMINI_API_KEY in ${WEB_SEARCH_CONFIG_PATH}` };
+			return result ?? { url, title: "", content: "", error: `Video analysis requires Gemini access. Either:\n  1. Set GEMINI_API_KEY in ${WEB_SEARCH_CONFIG_PATH}\n  2. ${browserCookieAccessHint(options?.browserCookieConsent, "     ")}` };
 		} catch (err) {
 			if (isAbortError(err)) return abortedResult(url);
 			return { url, title: "", content: "", error: errorMessage(err) };
 		}
 	}
+
+	const localPath = localFilePath(url);
+	if (localPath !== null) return extractLocalPDF(url, localPath, signal, options);
 
 	try {
 		if (!remoteUrl) new URL(url);
@@ -797,7 +865,7 @@ export async function extractContent(
 	}
 	if (ytInfo.isYouTube && youtubeEnabled) {
 		try {
-			const ytResult = await extractYouTube(url, signal, options?.prompt, options?.model);
+			const ytResult = await extractYouTube(url, signal, options?.prompt, options?.model, options?.browserCookieConsent);
 			if (ytResult) return ytResult;
 			if (signal?.aborted) return abortedResult(url);
 		} catch (err) {
@@ -809,7 +877,7 @@ export async function extractContent(
 			url,
 			title: "",
 			content: "",
-			error: "Could not extract YouTube video content. Sign into Google in a supported Chromium browser for automatic access, or set GEMINI_API_KEY.",
+			error: youTubeAccessError(options?.browserCookieConsent),
 		};
 	}
 
@@ -825,16 +893,23 @@ export async function extractContent(
 	let fetchRouting: FetchRouting;
 	try {
 		fetchRouting = loadFetchRouting();
+		if (getRetrievalOnlyPolicy().enabled) {
+			// Model providers leave the order even when listed or forced; a list of only those chose the source and is refused.
+			const providers = fetchRouting.providers.filter(provider => !isModelFetchProvider(provider));
+			if (providers.length === 0) throw retrievalOnlyExhaustedError("fetch provider", fetchRouting.providers);
+			fetchRouting = { ...fetchRouting, providers };
+		}
 	} catch (err) {
 		return { url, title: "", content: "", error: errorMessage(err) };
 	}
 	if (redirectPolicy && !fetchRouting.providers.includes("http")) {
 		return redirectPolicyRouteRefusal(url, fetchRouting.providers[0]!);
 	}
-	const providerOrder: FetchProvider[] = redirectPolicy
+	const providerOrder: string[] = redirectPolicy
 		? ["http"]
 		: remoteUrl && !fetchRouting.allowRemoteHostedProviders
-			? fetchRouting.providers.filter(provider => !REMOTE_HOSTED_FETCH_PROVIDERS.has(provider))
+			// Custom readers fetch the target themselves, so they count as remote hosted wherever they run.
+			? fetchRouting.providers.filter(provider => !REMOTE_HOSTED_FETCH_PROVIDERS.has(provider) && !fetchRouting.custom.has(provider))
 			: fetchRouting.providers;
 	if (providerOrder.length === 0) {
 		return {
@@ -869,10 +944,8 @@ export async function extractContent(
 	let firecrawlError: string | null = null;
 	let crawl4aiError: string | null = null;
 	let tinyfishError: string | null = null;
-	let search1apiError: string | null = null;
 	let queritError: string | null = null;
 	let tabstackError: string | null = null;
-	let specstreamError: string | null = null;
 	let kagiError: string | null = null;
 	let ollamaError: string | null = null;
 	let parallelError: string | null = null;
@@ -880,6 +953,7 @@ export async function extractContent(
 	let brightdataError: string | null = null;
 	let deepseekError: string | null = null;
 	let exaError: string | null = null;
+	const customErrors = new Map<string, string>();
 
 	if (remoteUrl && providerOrder[0] !== "http") {
 		const httpGateResult = await runHttpProvider();
@@ -892,6 +966,23 @@ export async function extractContent(
 		if (provider === "http") {
 			const result = await runHttpProvider();
 			if (result) return result;
+			continue;
+		}
+
+		const customConfig = fetchRouting.custom.get(provider);
+		if (customConfig) {
+			// Only http(s) targets passed the SSRF and domain checks above; never hand anything else to a reader.
+			if (!remoteUrl) {
+				customErrors.set(provider, "custom readers only read http and https URLs");
+				continue;
+			}
+			try {
+				const { title, content } = await extractWithCustomProvider(provider, customConfig, url, fetchTimeoutMs, signal);
+				return withDeclaredLinks({ url, title, content, error: null });
+			} catch (err) {
+				if (signal?.aborted) return abortedResult(url);
+				customErrors.set(provider, errorMessage(err));
+			}
 			continue;
 		}
 
@@ -953,20 +1044,6 @@ export async function extractContent(
 			continue;
 		}
 
-		if (provider === "search1api") {
-			try {
-				if (isSearch1APIAvailable()) {
-					const search1apiResult = await extractWithSearch1API(url, signal, options);
-					if (search1apiResult) return withDeclaredLinks(search1apiResult);
-				}
-			} catch (err) {
-				if (isAbortError(err)) return abortedResult(url);
-				search1apiError = errorMessage(err);
-				if (isConfigParseError(err)) return parseErrorResult(search1apiError);
-			}
-			continue;
-		}
-
 		if (provider === "querit") {
 			try {
 				if (isQueritAvailable()) {
@@ -991,20 +1068,6 @@ export async function extractContent(
 				if (isAbortError(err)) return abortedResult(url);
 				tabstackError = errorMessage(err);
 				if (isConfigParseError(err)) return parseErrorResult(tabstackError);
-			}
-			continue;
-		}
-
-		if (provider === "specstream") {
-			try {
-				if (isSpecStreamAvailable()) {
-					const specstreamResult = await extractWithSpecStream(url, signal, options);
-					if (specstreamResult) return withDeclaredLinks(specstreamResult);
-				}
-			} catch (err) {
-				if (isAbortError(err)) return abortedResult(url);
-				specstreamError = errorMessage(err);
-				if (isConfigParseError(err)) return parseErrorResult(specstreamError);
 			}
 			continue;
 		}
@@ -1108,10 +1171,11 @@ export async function extractContent(
 
 		if (provider === "deepseek") {
 			try {
-				if (isDeepSeekAvailable()) {
+				if (await isDeepSeekAvailable(options?.modelRegistry)) {
 					const deepseekResult = await extractWithDeepSeek(url, signal, {
 						timeoutMs: options?.timeoutMs,
 						...(options?.lookup ? { lookup: options.lookup } : {}),
+						...(options?.modelRegistry ? { modelRegistry: options.modelRegistry } : {}),
 					});
 					if (deepseekResult) return withDeclaredLinks(deepseekResult);
 				}
@@ -1161,7 +1225,6 @@ export async function extractContent(
 		...(firecrawlError ? [`Firecrawl fallback failed: ${firecrawlError}`] : []),
 		...(crawl4aiError ? [`Crawl4AI fallback failed: ${crawl4aiError}`] : []),
 		...(tinyfishError ? [`TinyFish fallback failed: ${tinyfishError}`] : []),
-		...(search1apiError ? [`Search1API fallback failed: ${search1apiError}`] : []),
 		...(queritError ? [`Querit fallback failed: ${queritError}`] : []),
 		...(kagiError ? [`Kagi fallback failed: ${kagiError}`] : []),
 		...(ollamaError ? [`Ollama fallback failed: ${ollamaError}`] : []),
@@ -1171,14 +1234,13 @@ export async function extractContent(
 		...(deepseekError ? [`DeepSeek fallback failed: ${deepseekError}`] : []),
 		...(exaError ? [`Exa fallback failed: ${exaError}`] : []),
 		...(tabstackError ? [`Tabstack fallback failed: ${tabstackError}`] : []),
-		...(specstreamError ? [`SpecStream fallback failed: ${specstreamError}`] : []),
+		...[...customErrors].map(([name, message]) => `${name} fallback failed: ${message}`),
 		"",
 		"Fallback options:",
 		...(jinaHint ? [jinaHint] : []),
 		`  • Set firecrawlBaseUrl in ${WEB_SEARCH_CONFIG_PATH} to a self-hosted Firecrawl instance`,
 		`  • Set crawl4aiBaseUrl in ${WEB_SEARCH_CONFIG_PATH} to a self-hosted Crawl4AI instance`,
 		`  • Set tinyfishApiKey in ${WEB_SEARCH_CONFIG_PATH} or TINYFISH_API_KEY`,
-		`  • Set search1apiApiKey in ${WEB_SEARCH_CONFIG_PATH} or SEARCH1API_KEY`,
 		`  • Set queritApiKey in ${WEB_SEARCH_CONFIG_PATH} or QUERIT_API_KEY`,
 		`  • Set kagiApiKey in ${WEB_SEARCH_CONFIG_PATH} or KAGI_API_KEY`,
 		`  • Set ollamaApiKey in ${WEB_SEARCH_CONFIG_PATH} or OLLAMA_API_KEY`,
@@ -1187,9 +1249,8 @@ export async function extractContent(
 		`  • Set deepseekApiKey in ${WEB_SEARCH_CONFIG_PATH} or DEEPSEEK_API_KEY and add "deepseek" to fetchRouting.providers`,
 		`  • Set exaApiKey in ${WEB_SEARCH_CONFIG_PATH} or EXA_API_KEY and add "exa" to fetchRouting.providers`,
 		`  • Set tabstackApiKey in ${WEB_SEARCH_CONFIG_PATH} or TABSTACK_API_KEY and add "tabstack" to fetchRouting.providers`,
-		`  • Set specstreamApiKey in ${WEB_SEARCH_CONFIG_PATH} or SPECSTREAM_API_KEY and add "specstream" to fetchRouting.providers`,
-		`  • Set GEMINI_API_KEY in ${WEB_SEARCH_CONFIG_PATH}`,
-		"  • Sign into gemini.google.com in Chrome",
+		// Gemini page fetching is a model route, so it is no way forward under the retrieval-only policy.
+		...(getRetrievalOnlyPolicy().enabled ? [] : [`  • Set GEMINI_API_KEY in ${WEB_SEARCH_CONFIG_PATH}`, `  • ${browserCookieAccessHintLine()}`]),
 		...(searchToolName ? [`  • Use ${searchToolName} to find content about this topic`] : []),
 	].join("\n");
 	return { ...(finalHttpResult ?? { url, title: "", content: "", error: null }), error: guidance };
@@ -1362,7 +1423,8 @@ async function extractViaHttp(
 		const domainPolicy = loadFetchContentDomainPolicy();
 		const redirects = options?.redirects ?? loadFetchContentRedirectPolicy();
 		const authProfile = options?.authFetchProfile;
-		// Auth fetches keep Node's fetch, so browser cookies never appear in a command line.
+		// Auth fetches never run the configured curl command. With a proxy they still go through the
+		// proxy's curl transport, which passes headers (the cookie too) in a private file, not argv.
 		const curl = authProfile ? null : loadFetchContentCurl();
 		// Through curl only a configured User-Agent is sent, so curl-impersonate keeps its browser User-Agent.
 		const userAgent = curl ? loadConfiguredFetchContentUserAgent() : loadFetchContentUserAgent();
@@ -1441,12 +1503,27 @@ async function extractViaHttp(
 		}
 
 		if (options?.mode === "raw") {
-			if (!isTextContentType(contentType)) {
+			const unsupported = () => {
 				activityMonitor.logComplete(activityId, response.status);
 				const hint = isPDFContent ? "; retry without mode for Markdown, or with mode \"answer\" and a prompt" : "";
 				return { url, title: "", content: "", error: `Unsupported content type in raw mode: ${mimeType || "missing"}${hint}`, mimeType, status: response.status };
+			};
+			let text: string;
+			if (isTextContentType(contentType)) {
+				text = await readTextResponseWithLimit(response, maxResponseSize);
+			} else if (!isPDFContent && mimeType.startsWith("application/")) {
+				// Servers label plain files such as CSV downloads with types like application/x-download;
+				// accept those only when the bytes are valid UTF-8 with no NUL, so binaries stay rejected.
+				const buffer = await readResponseBufferWithLimit(response, maxResponseSize, () => responseSizeLimitError(maxResponseSize));
+				try {
+					text = new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+				} catch {
+					return unsupported();
+				}
+				if (text.includes("\0")) return unsupported();
+			} else {
+				return unsupported();
 			}
-			const text = await readTextResponseWithLimit(response, maxResponseSize);
 			activityMonitor.logComplete(activityId, response.status);
 			return { url, title: extractTextTitle(text, url), content: text, error: null, mimeType, status: response.status };
 		}

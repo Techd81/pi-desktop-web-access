@@ -78,7 +78,7 @@ test("with no credentials, availability matches upstream (keyless providers only
   }
   // Upstream treats these as key-gated; keyless routes (degoog, duckduckgo,
   // exa, anysearch, keenable, parallel-mcp) are covered above.
-  for (const keyed of ["brave", "tavily", "perplexity", "serper"]) {
+  for (const keyed of ["brave", "tavily", "perplexity", "mistral"]) {
     assert.equal(availability[keyed], false, `${keyed} requires a credential`);
   }
   assert.equal(availability.all, true, "at least one provider is usable without a key");

@@ -19,9 +19,9 @@ function runChild(script, env = {}) {
 	const childEnv = { ...process.env };
 	for (const key of [
 		"PI_CODING_AGENT_DIR", "XDG_CONFIG_HOME", "KEENABLE_API_KEY", "OPENAI_API_KEY", "BRAVE_API_KEY", "PARALLEL_API_KEY",
-		"TINYFISH_API_KEY", "SEARCH1API_KEY", "SEARCHINFINITY_API_KEY", "QUERIT_API_KEY", "TAVILY_API_KEY", "FIRECRAWL_API_KEY",
-		"JINA_API_KEY", "SERPDIVE_API_KEY", "KAGI_API_KEY", "BOCHA_API_KEY", "OLLAMA_API_KEY", "SERPBASE_API_KEY", "SERPAPI_KEY",
-		"SERPER_API_KEY", "SERPLY_API_KEY", "ANYSEARCH_API_KEY", "XAI_API_KEY", "MISTRAL_API_KEY", "BRIGHTDATA_API_KEY",
+		"TINYFISH_API_KEY", "SEARCHINFINITY_API_KEY", "QUERIT_API_KEY", "TAVILY_API_KEY", "FIRECRAWL_API_KEY",
+		"JINA_API_KEY", "KAGI_API_KEY", "BOCHA_API_KEY", "OLLAMA_API_KEY",
+		"ANYSEARCH_API_KEY", "XAI_API_KEY", "MISTRAL_API_KEY", "BRIGHTDATA_API_KEY",
 		"VALYU_API_KEY", "SEARXNG_BASE_URL", "EXA_API_KEY", "PERPLEXITY_API_KEY", "GEMINI_API_KEY",
 	]) delete childEnv[key];
 	Object.assign(childEnv, env);
@@ -133,6 +133,33 @@ test("Keenable maps one domain to site, others to query clauses, and recency to 
 		assert.equal(severalBody.published_after, undefined);
 		assert.deepEqual(output.single, ["https://docs.example.com/a", "https://private.docs.example.com/b"]);
 		assert.deepEqual(output.several, ["https://docs.example.com/a", "https://example.org/d"]);
+	} finally {
+		await rm(home, { recursive: true, force: true });
+	}
+});
+
+test("Keenable sends the web_search objective trimmed and capped, and leaves it out when blank", async () => {
+	const home = await createHome();
+	try {
+		const child = runChild(`
+			const bodies = [];
+			globalThis.fetch = async (_url, init) => {
+				bodies.push(JSON.parse(init.body));
+				return new Response(JSON.stringify({ results: [{ title: "Result", url: "https://example.com", snippet: "s" }] }), { status: 200 });
+			};
+			const { search } = await import(${JSON.stringify(searchModuleUrl)});
+			await search("plain", { provider: "keenable", objective: "  Find the 2026 release date. Prefer official pages.  " });
+			await search("blank", { provider: "keenable", objective: "   " });
+			await search("absent", { provider: "keenable" });
+			await search("long", { provider: "keenable", objective: "😀".repeat(1200) });
+			console.log(JSON.stringify(bodies));
+		`, { PI_CODING_AGENT_DIR: home });
+		assert.equal(child.status, 0, child.stderr);
+		const [plain, blank, absent, long] = JSON.parse(child.stdout.trim());
+		assert.equal(plain.objective, "Find the 2026 release date. Prefer official pages.");
+		assert.deepEqual(blank, { query: "blank", max_results: 5, snippet_max_length: 500 });
+		assert.deepEqual(absent, { query: "absent", max_results: 5, snippet_max_length: 500 });
+		assert.equal(long.objective, "😀".repeat(1000));
 	} finally {
 		await rm(home, { recursive: true, force: true });
 	}

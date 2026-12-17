@@ -12,13 +12,17 @@ const plan = JSON.parse(readFileSync(join(root, "scripts", "upstream-tests.json"
 
 const CATEGORY_LABEL = {
   "Imports upstream/index.ts (the Pi extension shell) directly": "直接导入 `upstream/index.ts`（Pi 外壳）",
-  "Spawns a child process that imports upstream/index.ts": "子进程导入 `index.ts`，撞上已发布 pi 包之间的版本不一致",
+  "Spawns a child process that imports upstream/index.ts": "子进程导入 `index.ts`，依赖的已发布 pi 包不可用而退出",
   "Spawns a child process that exercises upstream/index.ts, the Pi extension shell this port deliberately replaces.":
     "子进程验证 Pi 外壳行为，本移植故意不复刻",
   "Needs upstream README.md, which is documentation rather than source and is not vendored.":
     "需要未 vendoring 的 README.md（文档而非源码）",
   "Spawns the npm CLI, which is not on PATH under that name on Windows.":
     "需要 `npm` CLI（Windows 上该名称不在 PATH）",
+  "Skips every case on Windows; the browser helpers it stubs are POSIX shell scripts.":
+    "Windows 上全部跳过（浏览器桩是 POSIX 脚本）",
+  "Needs upstream docs/custom-providers.md, which is documentation rather than source and is not vendored.":
+    "需要未 vendoring 的 docs/custom-providers.md（文档而非源码）",
 };
 
 function category(entry) {
